@@ -28,6 +28,7 @@ export const migrationFiles = [
   "007_public_seller_directory.sql",
   "008_listing_draft_workspace.sql",
   "009_database_role_membership.sql",
+  "010_inspection_payments.sql",
 ] as const;
 
 type MigrationConnection = {
