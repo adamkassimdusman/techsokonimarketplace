@@ -97,15 +97,14 @@ export function ListingWizard({
         </p>
         <h2>Your listing is saved.</h2>
         <p>
-          Open the saved listing to continue editing its details and
-          photographs.
+          For submitted listings, continue to payment and book your physical inspection from your dashboard. Draft listings must be submitted before payment.
         </p>
         <div className="button-row">
           <a className="button" href={"/sell?edit=" + state.id}>
             Continue editing
           </a>
           <a className="button secondary" href="/dashboard">
-            Go to your dashboard
+            Continue to payment & inspection booking
           </a>
           <a href={"/laptop/" + state.id}>View listing</a>
         </div>
