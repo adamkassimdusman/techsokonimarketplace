@@ -103,7 +103,7 @@ export default async function Dashboard() {
             </label>
           </ActionForm>
         </article>
-      );})
+      );})}
       <div className="dashboard-columns">
         <section>
           <h2 id="notifications">Notifications</h2>
