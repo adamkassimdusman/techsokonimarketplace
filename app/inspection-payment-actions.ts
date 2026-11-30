@@ -68,3 +68,20 @@ export async function verifyInspectionPayment(_:Result,f:FormData):Promise<Resul
     revalidatePath("/dashboard");return {success:"Payment verified. You may book inspection."};
   } catch {return {error:"Could not verify payment. Do not pay again until resolved."};}
 }
+
+export async function releaseUnacceptedInspectionPayment(_:Result,f:FormData):Promise<Result>{
+  const u=await requireUser();
+  if(u.role!=="super_admin") return {error:"Only the super-admin can reconcile unresolved payments."};
+  try {
+    await rateLimit("inspection-reconcile:"+u.id,5);
+    const id=z.uuid().parse(f.get("payment"));
+    if(f.get("checked")!=="yes") return {error:"Confirm you checked the provider and M-Pesa history."};
+    await service(async q=>{
+      const rows=await q<{id:string;external_reference:string}>("UPDATE listing_inspection_payments SET status='failed' WHERE id=$1 AND status='unknown' AND provider_reference IS NULL AND receipt IS NULL AND created_at < now()-interval '2 minutes' RETURNING id,external_reference",[id]);
+      if(!rows.length) throw new Error("Not eligible");
+      await q("INSERT INTO audit_logs(actor_id,action,entity_id) VALUES($1,$2,$3)",[u.id,"inspection.payment_reconciled_no_provider_record: "+rows[0].external_reference,id]);
+    });
+    revalidatePath("/super-admin");revalidatePath("/dashboard");
+    return {success:"Previous attempt closed after manual reconciliation. The seller may initiate a new payment."};
+  }catch{return {error:"Unable to release this payment. Only unresolved attempts without a provider reference older than two minutes are eligible."};}
+}
