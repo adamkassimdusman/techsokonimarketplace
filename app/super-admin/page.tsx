@@ -3,6 +3,7 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { service } from "@/lib/db";
 import { ActionForm } from "@/components/action-form";
+import { releaseUnacceptedInspectionPayment } from "@/app/inspection-payment-actions";
 import { setInspectionFee } from "@/app/payment-settings-actions";
 import { manageAdmin } from "@/app/interaction-actions";
 export const metadata = {
@@ -26,7 +27,8 @@ export default async function SuperAdmin() {
         </Link>
       </div>
     );
-  const { staff, audit, settings } = await service(async (q) => ({
+  const { staff, audit, settings, unresolved } = await service(async (q) => ({
+    unresolved: await q<{id:string;external_reference:string;amount_kes:number;created_at:string;email:string}>("SELECT p.id,p.external_reference,p.amount_kes,p.created_at,u.email FROM listing_inspection_payments p JOIN users u ON u.id=p.seller_id WHERE p.status='unknown' AND p.provider_reference IS NULL AND p.receipt IS NULL ORDER BY p.created_at DESC LIMIT 100"),
     settings: (await q<{inspection_fee_kes:number}>("SELECT inspection_fee_kes FROM marketplace_payment_settings WHERE id=1"))[0],
     staff: await q<{ id: string; name: string; email: string; role: string }>(
       "SELECT id,name,email,role FROM users WHERE role IN ('admin','super_admin') ORDER BY name LIMIT 100",
@@ -54,8 +56,9 @@ export default async function SuperAdmin() {
           <label>Fee (KES)<input name="fee" type="number" min={1} max={100000} step={1} defaultValue={settings.inspection_fee_kes} required /></label>
           <label>Your current password<input name="password" type="password" autoComplete="current-password" required /></label>
         </ActionForm>
-        <p className="fine">PayHero collection is not yet enabled by this settings screen.</p>
+        <p className="fine">PayHero collection: {process.env.PAYHERO_ENABLED==="1"?"Enabled":"Disabled"}</p>
       </section>
+      <section className="panel" id="payment-reconciliation"><h2>Unresolved inspection payments</h2><p>Only release an attempt after checking that PayHero has no matching transaction and the payer confirms no debit or pending prompt. Never release a payment with a receipt.</p>{unresolved.length===0 && <p>No eligible unresolved attempts.</p>}{unresolved.map(p=><article key={p.id} className="panel"><strong>{p.external_reference}</strong><p>{p.email} · KSh {p.amount_kes} · {new Date(p.created_at).toLocaleString("en-KE",{timeZone:"Africa/Nairobi"})} EAT</p><ActionForm action={releaseUnacceptedInspectionPayment} label="Allow new payment attempt"><input type="hidden" name="payment" value={p.id}/><label className="check"><input name="checked" type="checkbox" value="yes" required/> I checked PayHero and M-Pesa and confirmed no payment or pending prompt.</label></ActionForm></article>)}</section>
       <div className="dashboard-columns">
         <section>
           <h2>Grant or remove admin access</h2>
