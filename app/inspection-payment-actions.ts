@@ -34,12 +34,14 @@ export async function startInspectionPayment(_:Result,f:FormData):Promise<Result
     if(!payment) return {error:"A payment already exists. Check its status instead of paying again."};
     try {
       const response=await fetch("https://backend.payhero.co.ke/api/v2/payments",{method:"POST",headers:{Authorization:authorization,"Content-Type":"application/json"},body:JSON.stringify({amount:payment.amount_kes,phone_number:phone,channel_id:channel,provider:"m-pesa",external_reference:payment.external_reference}),signal:AbortSignal.timeout(15000),cache:"no-store"});
-      const data=await response.json();
-      if(!response.ok||data.success!==true||typeof data.reference!=="string"||!data.reference) throw new Error("Uncertain response");
+      const data=await response.json().catch(()=>null);
+      console.info("PayHero initiation response",{httpStatus:response.status,hasReference:typeof data?.reference==="string",success:data?.success===true,reference:payment.external_reference});
+      if(!data||!response.ok||data.success!==true||typeof data.reference!=="string"||!data.reference) throw new Error("Uncertain response");
       await service(q=>q("UPDATE listing_inspection_payments SET provider_reference=$1 WHERE id=$2",[data.reference,payment.id]));
       revalidatePath("/dashboard");
       return {success:"Payment request accepted by PayHero. Check your phone, then verify payment."};
-    } catch {
+    } catch (cause) {
+      console.warn("PayHero initiation unresolved",{reference:payment.external_reference,errorType:cause instanceof Error?cause.name:"Unknown"});
       await service(q=>q("UPDATE listing_inspection_payments SET status='unknown' WHERE id=$1 AND status='pending'",[payment.id]));
       return {error:"Payment request outcome is unknown. Do not retry; contact support for reconciliation."};
     }
