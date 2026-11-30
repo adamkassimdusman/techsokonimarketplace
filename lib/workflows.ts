@@ -116,11 +116,13 @@ export async function requestInspection(
 ) {
   const l = (
     await q<{ id: string }>(
-      `SELECT l.id FROM listings l WHERE l.id=$1 AND (l.status='published' OR (l.status='reserved' AND (l.seller_id=$2 OR EXISTS(SELECT 1 FROM conversations c JOIN offers o ON o.conversation_id=c.id WHERE c.listing_id=l.id AND c.buyer_id=$2 AND o.status='accepted')))) FOR UPDATE`,
+      `SELECT l.id FROM listings l WHERE l.id=$1 AND ((l.status='pending' AND l.seller_id=$2 AND EXISTS(SELECT 1 FROM listing_inspection_payments p WHERE p.listing_id=l.id AND p.seller_id=$2 AND p.status='paid')) OR l.status='published' OR (l.status='reserved' AND (l.seller_id=$2 OR EXISTS(SELECT 1 FROM conversations c JOIN offers o ON o.conversation_id=c.id WHERE c.listing_id=l.id AND c.buyer_id=$2 AND o.status='accepted')))) FOR UPDATE`,
       [listingId, userId],
     )
   )[0];
   if (!l) throw new Error("This laptop is unavailable for inspection.");
+  const prior = await q<{id:string}>("SELECT id FROM inspections WHERE listing_id=$1 AND requester_id=$2 AND status IN ('requested','confirmed','completed') AND slot_id<>$3",[listingId,userId,slotId]);
+  if(prior.length) throw new Error("This laptop already has an inspection appointment.");
   const s = (
     await q<{ id: string }>(
       "SELECT s.id FROM inspection_slots s JOIN locations l ON l.id=s.location_id WHERE s.id=$1 AND s.starts_at>now() AND l.active FOR UPDATE OF s",

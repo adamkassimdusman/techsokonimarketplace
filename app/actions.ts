@@ -265,7 +265,7 @@ export async function saveListing(_: Result, f: FormData): Promise<Result> {
       success:
         status === "draft"
           ? "Draft saved."
-          : "Listing submitted for moderation.",
+          : "Listing saved. Pay the inspection fee and book your appointment from your dashboard.",
       id: result,
     };
   } catch (e) {
@@ -473,6 +473,8 @@ export async function moderate(_: Result, f: FormData): Promise<Result> {
       if (!row || row.seller_id === user.id)
         throw new Error("This listing cannot be self-approved.");
       if (status === "published") {
+        const ready = await q("SELECT 1 FROM listing_inspection_payments p JOIN inspections i ON i.listing_id=p.listing_id AND i.requester_id=p.seller_id WHERE p.listing_id=$1 AND p.seller_id=$2 AND p.status='paid' AND i.status='completed'",[id,row.seller_id]);
+        if (!ready.length) throw new Error("This listing requires verified payment and completed physical inspection.");
         if (!["pending", "rejected", "suspended"].includes(row.status))
           throw new Error("This listing is not ready for approval.");
         const n = await q<{ count: string }>(
@@ -602,4 +604,21 @@ export async function cancelReservation(
   } catch (e) {
     return error(e);
   }
+}
+
+export async function completeInspection(_: Result,f: FormData): Promise<Result> {
+ const u=await requireUser();
+ if(!isAdmin(u.role)) return {error:"Only administrators can complete inspections."};
+ try {
+  const id=uuid(f,"inspection");
+  const note=z.string().trim().min(10).max(1000).parse(str(f,"note"));
+  if(str(f,"confirmed")!=="yes") return {error:"Confirm the physical inspection first."};
+  await service(async q=>{
+   const rows=await q<{listing_id:string;requester_id:string}>("UPDATE inspections i SET status='completed' FROM listings l,inspection_slots s WHERE i.id=$1 AND i.status='confirmed' AND i.listing_id=l.id AND i.slot_id=s.id AND s.starts_at<=now() AND l.seller_id=i.requester_id AND l.seller_id<>$2 AND EXISTS(SELECT 1 FROM listing_inspection_payments p WHERE p.listing_id=l.id AND p.seller_id=l.seller_id AND p.status='paid') RETURNING i.listing_id,i.requester_id",[id,u.id]);
+   if(!rows.length) throw new Error("This inspection is not eligible for completion.");
+   await q("INSERT INTO audit_logs(actor_id,action,entity_id) VALUES($1,$2,$3)",[u.id,"inspection.completed: "+note,id]);
+   await q("INSERT INTO notifications(user_id,body) VALUES($1,$2)",[rows[0].requester_id,"Physical inspection passed. Await administrator listing approval."]);
+  });
+  revalidatePath("/admin");revalidatePath("/dashboard");return {success:"Inspection passed and recorded."};
+ }catch(e){return error(e);}
 }

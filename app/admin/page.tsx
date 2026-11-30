@@ -4,7 +4,7 @@ import { notFound } from "next/navigation";
 import { requireUser } from "@/lib/auth";
 import { service } from "@/lib/db";
 import { ActionForm } from "@/components/action-form";
-import { moderate, configureSlot, confirmInspection } from "@/app/actions";
+import { moderate, configureSlot, confirmInspection, completeInspection } from "@/app/actions";
 import type { Listing } from "@/lib/catalog";
 export const metadata = {
   title: "Administration",
@@ -35,8 +35,9 @@ export default async function Admin() {
       status: string;
       starts_at: string;
       name: string;
+      listing_id: string;
     }>(
-      "SELECT i.id,i.status,s.starts_at,l.name FROM inspections i JOIN inspection_slots s ON s.id=i.slot_id JOIN locations l ON l.id=s.location_id ORDER BY s.starts_at DESC LIMIT 50",
+      "SELECT i.id,i.status,i.listing_id,s.starts_at,l.name FROM inspections i JOIN inspection_slots s ON s.id=i.slot_id JOIN locations l ON l.id=s.location_id ORDER BY s.starts_at DESC LIMIT 50",
     ),
     audit: await q<{ id: string; action: string; created_at: string }>(
       "SELECT id,action,created_at FROM audit_logs ORDER BY created_at DESC LIMIT 30",
@@ -103,6 +104,8 @@ export default async function Admin() {
                 })}{" "}
                 EAT · {i.status}
               </p>
+              <Link href={'/laptop/'+i.listing_id}>Review laptop</Link>
+              {i.status === "confirmed" && <ActionForm action={completeInspection} label="Record passed physical inspection"><input type="hidden" name="inspection" value={i.id}/><label>Inspection findings<textarea name="note" minLength={10} maxLength={1000} required/></label><label className="check"><input type="checkbox" name="confirmed" value="yes" required/> I physically checked this laptop and it passed.</label></ActionForm>}
               {i.status === "requested" && (
                 <ActionForm
                   action={confirmInspection}

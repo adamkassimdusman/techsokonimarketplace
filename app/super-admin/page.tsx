@@ -3,6 +3,7 @@ import Link from "next/link";
 import { requireUser } from "@/lib/auth";
 import { service } from "@/lib/db";
 import { ActionForm } from "@/components/action-form";
+import { setInspectionFee } from "@/app/payment-settings-actions";
 import { manageAdmin } from "@/app/interaction-actions";
 export const metadata = {
   title: "Super admin",
@@ -25,7 +26,8 @@ export default async function SuperAdmin() {
         </Link>
       </div>
     );
-  const { staff, audit } = await service(async (q) => ({
+  const { staff, audit, settings } = await service(async (q) => ({
+    settings: (await q<{inspection_fee_kes:number}>("SELECT inspection_fee_kes FROM marketplace_payment_settings WHERE id=1"))[0],
     staff: await q<{ id: string; name: string; email: string; role: string }>(
       "SELECT id,name,email,role FROM users WHERE role IN ('admin','super_admin') ORDER BY name LIMIT 100",
     ),
@@ -45,6 +47,15 @@ export default async function SuperAdmin() {
           Client interactions
         </Link>
       </div>
+      <section className="panel">
+        <h2>Marketplace inspection fee</h2>
+        <p>Applies to new inspection payment requests only.</p>
+        <ActionForm action={setInspectionFee} label="Save inspection fee">
+          <label>Fee (KES)<input name="fee" type="number" min={1} max={100000} step={1} defaultValue={settings.inspection_fee_kes} required /></label>
+          <label>Your current password<input name="password" type="password" autoComplete="current-password" required /></label>
+        </ActionForm>
+        <p className="fine">PayHero collection is not yet enabled by this settings screen.</p>
+      </section>
       <div className="dashboard-columns">
         <section>
           <h2>Grant or remove admin access</h2>
