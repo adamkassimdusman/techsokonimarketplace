@@ -81,7 +81,8 @@ export default async function Dashboard() {
             <Link href={"/sell?edit=" + l.id}>Edit listing</Link>
           </div>
           {l.status==="pending" && <section className="panel">
-            <h3>Listing inspection</h3>
+            <h3>Payment &amp; inspection booking</h3>
+            <p className="fine">Step 1: Pay the inspection fee. Step 2: Select an inspection appointment after payment is verified. Step 3: Await inspection and approval.</p>
             {payment ? <p>Payment: {payment.status} · KSh {payment.amount_kes} · {payment.external_reference}</p> : <p>Inspection fee: KSh {billing.fee}</p>}
             {!payment && (process.env.PAYHERO_ENABLED==="1" ? <ActionForm action={startInspectionPayment} label={"Pay KSh "+billing.fee+" via M-Pesa"}>
               <input type="hidden" name="listing" value={l.id}/><input type="hidden" name="quoted_fee" value={billing.fee}/>
@@ -89,6 +90,7 @@ export default async function Dashboard() {
               <p className="fine">This pays for inspection, not guaranteed listing approval.</p>
             </ActionForm> : <p>Payment collection is temporarily unavailable.</p>)}
             {payment && payment.status!=="paid" && <ActionForm action={verifyInspectionPayment} label="Verify existing payment"><input type="hidden" name="listing" value={l.id}/></ActionForm>}
+            {payment?.status!=="paid" && <div className="notice"><strong>Book inspection</strong><p>Complete and verify your M-Pesa payment to unlock available appointments.</p></div>}
             {payment?.status==="paid" && (booking ? <p>Inspection: {booking.status}. Publication requires physical inspection approval.</p> : billing.slots.length ? <ActionForm action={bookInspection} label="Book inspection"><input type="hidden" name="listing" value={l.id}/><label>Available appointment<select name="slot" required>{billing.slots.map(s=><option key={s.id} value={s.id}>{s.name} · {s.address} · {new Date(s.starts_at).toLocaleString("en-KE",{timeZone:"Africa/Nairobi"})} EAT</option>)}</select></label></ActionForm> : <p>No inspection slots currently available. Contact support.</p>)}
           </section>}
           <ActionForm action={listingStatus} label="Update status">
