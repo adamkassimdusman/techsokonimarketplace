@@ -36,7 +36,22 @@ export async function startInspectionPayment(_:Result,f:FormData):Promise<Result
       const response=await fetch("https://backend.payhero.co.ke/api/v2/payments",{method:"POST",headers:{Authorization:authorization,"Content-Type":"application/json"},body:JSON.stringify({amount:payment.amount_kes,phone_number:phone,channel_id:channel,provider:"m-pesa",external_reference:payment.external_reference}),signal:AbortSignal.timeout(15000),cache:"no-store"});
       const data=await response.json().catch(()=>null);
       console.info("PayHero initiation response",{httpStatus:response.status,hasReference:typeof data?.reference==="string",success:data?.success===true,reference:payment.external_reference});
-      if(!data||!response.ok||data.success!==true||typeof data.reference!=="string"||!data.reference) throw new Error("Uncertain response");
+      if(!data||!response.ok||data.success!==true||typeof data.reference!=="string"||!data.reference) {
+        // Classify provider diagnostics without recording credentials, phone numbers or arbitrary response text.
+        const diagnostic = JSON.stringify(data ?? {}).toLowerCase();
+        const category = /insufficient|wallet|balance/.test(diagnostic) ? "WALLET_OR_BALANCE" :
+          /callback|webhook/.test(diagnostic) ? "CALLBACK_CONFIGURATION" :
+          /channel/.test(diagnostic) ? "CHANNEL_CONFIGURATION" :
+          /authoriz|authenticat|credential|token|api.key/.test(diagnostic) ? "AUTHENTICATION" :
+          /phone|msisdn/.test(diagnostic) ? "PHONE_FORMAT" :
+          /amount/.test(diagnostic) ? "AMOUNT_VALIDATION" :
+          /reference/.test(diagnostic) ? "REFERENCE_VALIDATION" :
+          /limit|blocked|restrict|kyc/.test(diagnostic) ? "PROVIDER_RESTRICTION" : "UNCLASSIFIED";
+        console.warn("PayHero rejection diagnostic",{httpStatus:response.status,category,reference:payment.external_reference});
+        await service(q=>q("UPDATE listing_inspection_payments SET status='unknown' WHERE id=$1 AND status='pending'",[payment.id]));
+        revalidatePath("/dashboard");
+        return {error:"PayHero did not confirm payment (HTTP "+response.status+", "+category+"). Do not retry until reconciled."};
+      }
       await service(q=>q("UPDATE listing_inspection_payments SET provider_reference=$1 WHERE id=$2",[data.reference,payment.id]));
       revalidatePath("/dashboard");
       return {success:"Payment request accepted by PayHero. Check your phone, then verify payment."};
